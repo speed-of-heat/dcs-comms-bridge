@@ -140,7 +140,7 @@ Want your mission to react to other radio calls? A few lines of script will do i
 
 ## Remove
 
-Close DCS, then switch both mods off in your mod manager. If you installed by hand, delete these:
+Close DCS, then switch it off in your mod manager. If you installed by hand, delete these:
 
 ```
 Saved Games\DCS\Scripts\Hooks\CommsBridge.lua
@@ -154,7 +154,7 @@ It never touches DCS's own files, so there's nothing to repair.
 
 1. Have you turned it on? **Use in** has to be set to every mission, unless this one is marked for it.
 2. Is your aircraft in the list above?
-3. Are both mods on, and has DCS been restarted since?
+3. Is it switched on in your mod manager, and has DCS been restarted since?
 4. Crew there but not answering? DCS's ground crew go quiet if a mission has an enemy *static* aircraft on your airfield. It happens without this
    mod too.
 
