@@ -26,7 +26,7 @@ So CommsBridge works without GroundCrewCart, but GroundCrewCart doesn't work wit
 **Get the mods.** Take the newest `CommsBridge-GroundCrewCart` zip, from the [download page](https://github.com/speed-of-heat/dcs-comms-bridge/releases) or
 from User Files on the DCS website. Both mods are in it.
 
-Only want CommsBridge, to build something of your own? The download page has each mod as a zip of its own too. Use the one zip or the two, not all three.
+Only want CommsBridge, to build something of your own? Untick the cart in Options > Special > GroundCrewCart.
 
 **With a mod manager** ([ModManFX](https://flightsim.to/addon/7051/modmanfx) or [OvGME](https://wiki.hoggitworld.com/view/OVGME), both free)
 
