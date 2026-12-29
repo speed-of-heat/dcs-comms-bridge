@@ -16,8 +16,8 @@ Want your mission to react to a radio call instead? CommsBridge is enough for th
 
 ## Quick start
 
-1. Download `CommsBridge.zip` and `GroundCrewCart.zip`.
-2. Add both to your mod manager and switch them on. Or unzip both and copy the `Mods` and `Scripts` folders into `Saved Games\DCS`.
+1. Download the newest `CommsBridge-GroundCrewCart` zip. Both mods are in it.
+2. Add it to your mod manager and switch it on. Or unzip it and copy the `Mods` and `Scripts` folders into `Saved Games\DCS`.
 3. Start DCS, go to Options > Special > CommsBridge and set **Use in** to *Every single-player mission*. It does nothing until you do.
 4. Start parked with the engines off, open the comms menu, **F8 Ground Crew**, and ask for ground power.
 

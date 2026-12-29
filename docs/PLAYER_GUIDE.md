@@ -23,18 +23,22 @@ So CommsBridge works without GroundCrewCart, but GroundCrewCart doesn't work wit
 
 ## Install
 
-**Get the mods.** You need two files, `CommsBridge.zip` and `GroundCrewCart.zip`. Both are on the
-[download page](https://github.com/speed-of-heat/dcs-comms-bridge/releases). Take the newest of each.
+**Get the mods.** Take the newest `CommsBridge-GroundCrewCart` zip, from the [download page](https://github.com/speed-of-heat/dcs-comms-bridge/releases) or
+from User Files on the DCS website. Both mods are in it.
+
+Only want CommsBridge, to build something of your own? The download page has each mod as a zip of its own too. Use the one zip or the two, not all three.
 
 **With a mod manager** ([ModManFX](https://flightsim.to/addon/7051/modmanfx) or [OvGME](https://wiki.hoggitworld.com/view/OVGME), both free)
 
 1. Set it up for your `Saved Games\DCS` folder (`DCS.openbeta` on some PCs), not the DCS install folder.
-2. ModManFX: add the two zips as they are. OvGME: unzip each into a folder of its own, `CommsBridge` and `GroundCrewCart`, in its mods folder.
-3. Switch both on and restart DCS.
+2. ModManFX: add the zip as it is. OvGME: unzip it into a folder of its own in its mods folder.
+3. Switch it on and restart DCS.
+
+When there's a new version, switch the old one off before you add it.
 
 **By hand**
 
-1. Unzip both.
+1. Unzip it.
 2. Copy the `Mods` and `Scripts` folders into `Saved Games\DCS`.
 3. Restart DCS.
 
