@@ -595,6 +595,21 @@ local function placeState(state)
     end
 end
 
+-- An aircraft on its way over the scene's place, or there within 8 s if it goes straight on? Its type
+Cart.overPlace = function()
+    local a = S.anchor
+    if not a or not S.layout then return nil end
+    for _, t in ipairs(Cart.traffic(80)) do
+        for _, o in ipairs(t.onWay and t.T.b and objects() or {}) do
+            local f, r = transform(o, S.layout.side, S.layout.angle)
+            local x, z = a.x + a.fx * f + a.rx * r, a.z + a.fz * f + a.rz * r
+            for s = 0, t.v > 0.5 and 8 or 0 do
+                if Cart.inBox(t.T, x - (s > 0 and t.T.v.x * s or 0), z - (s > 0 and t.T.v.z * s or 0), (o.rad or 0.5) + 1.5) then return t.T.t end
+            end
+        end
+    end
+end
+
 -- Names kept through a swap: fallback figures of the state being placed
 local function fallbacksOf(state)
     local keep = {}
@@ -967,6 +982,8 @@ relayout = function(initial, onDone)
     -- types switched off (off = 'why' in GroundCrewCartAircraft.lua), and crew only while that's off
     -- (crewOnlyScenes = false): as in a closed hangar, no scene and nothing held (23 Dec)
     local off = S.override and S.override.off or S.mode == 'crew' and setting('crewOnlyScenes') == false and 'crew only is off (crewOnlyScenes = false)'
+    -- (nor on a runway, whatever its engines do: at Batumi the cart stood in front of him, lined up to go - 30 Dec)
+    off = off or Cart.onRunway(a) and 'on the runway'
     if off then a.rule = 'hangar' end
     if a.rule == 'hangar' or a.rule == 'carrier' then
         if initial then

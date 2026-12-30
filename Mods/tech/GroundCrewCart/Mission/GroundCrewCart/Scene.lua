@@ -35,32 +35,44 @@ local function update(msg)
             -- round took a long way round, through whatever was in its path - 15 Dec)
             -- (a tow vehicle driving off turns round: it is the same unit either way)
             local wait = S.driving == 'off'
-            local function come()
-                if driveIn() then return false end              -- no way in: back in place at once
+            S.passing = nil
+            local function come()                               -- (true: in place already; false: on its way, or no scene; nil: it waits for an aircraft)
+                local how = driveIn()
+                if how == 'waits' then return nil end
+                if how then return false end                    -- no way in: back in place at once
                 removeDriving()
+                if Cart.overPlace() then                       -- (not under an aircraft)
+                    timer.scheduleFunction(Cart.onceClear(function() S.cartAway = false; placeState('connected'); placeState('always') end), nil, timer.getTime() + 1)
+                    return false
+                end
                 S.cartAway = false
                 env.info('GroundCrewCart: ' .. (S.summoned and 'the cart is just there (no driveIn for this type)' or 'the truck is back in place'))
                 return true
             end
-            if wait then
-                -- it goes, and another comes once it has: turned round it took an old way, round beside the jet - in
-                -- a shelter through its wall (offline, 24 Dec). A held request waits for it (placing)
+            local function inAMoment()
+                -- (the last one) goes, and another comes once it has: turned round it took an old way, round beside the jet - in
+                -- a shelter through its wall (offline, 24 Dec). Or once the aircraft taxiing by its way has gone. A held request waits for it (placing)
                 local sc, t0 = S, timer.getTime()
                 S.placing, S.comeGen = true, (S.comeGen or 0) + 1
                 local gen = S.comeGen
-                env.info('GroundCrewCart: the last one is still leaving - another comes once it has gone')
+                if wait then env.info('GroundCrewCart: the last one is still leaving - another comes once it has gone') end
                 timer.scheduleFunction(function()
                     if sc ~= S or gen ~= S.comeGen then return nil end
-                    if not S.connected then S.placing = nil; return nil end      -- (not wanted any more)
+                    if not S.connected or S.anchor.taxiing then S.placing = nil; return nil end      -- (not wanted any more)
                     local out = timer.getTime() - t0 >= 150
                     if S.driving == 'off' and not out then wait = true; return timer.getTime() + 1 end
                     if S.driving == 'off' then removeDriving() end
                     if wait then wait = false; return timer.getTime() + 1.5 end  -- (a moment after it's gone)
+                    if Cart.givesWay() then return timer.getTime() + 1 end
                     S.placing = nil
-                    if come() then placeState('connected'); placeState('always') end
+                    local there = come()
+                    if there == nil then S.placing = true; return timer.getTime() + 1 end
+                    if there then placeState('connected'); placeState('always') end
                     return nil
                 end, nil, timer.getTime() + 1)
-            else back = come() end
+            end
+            if not wait then back = come() end
+            if wait or back == nil then inAMoment() end
         end
         local keep = fallbacksOf('connected')
         swap(function() removeState('parked', keep) end, function()
@@ -80,6 +92,7 @@ local function update(msg)
             if sc ~= S or S.connected then return end
             local from = S.driving == 'in' and vehiclePose() or nil   -- on its way in: turn it back
             if S.driving == 'off' and S.cartAway then                -- (leaving still: it goes on)
+            elseif S.cartAway and not S.driving then                 -- (it hadn't come yet: it was waiting for an aircraft)
             elseif driveOff(from) then
                 S.cartAway = true
                 removeState('always')
@@ -135,7 +148,7 @@ local function summon()
     if how == 'fresh' then S.offEnd, S.outside, S.placeBad = offEnd, outside, bad end
     S.cartAway, S.summoned = true, true
     env.info('GroundCrewCart: summoned - the scene is set up here, and the truck comes')
-    trySetup()
+    trySetup(true)
     return true
 end
 
@@ -167,7 +180,7 @@ local function wouldDriveIn(kind)
     if truckComing() then return true end           -- waits for the truck on its way
     if S.connected or S.powerOn or S.airOn then return false end
     if summonNeeded() then
-        return S.mode ~= 'crew' and (setting('drives') and true
+        return Cart.sceneHere() and S.mode ~= 'crew' and (setting('drives') and true
             or (type(setting('tow')) == 'table' and not setting('driveType') and S.mode == 'full')) or false
     end
     local a = S.anchor
@@ -368,10 +381,39 @@ local function recheck(sc)
     return timer.getTime() + iv
 end
 
--- Initial scene: once the player's jet exists (now, or when it spawns)
-trySetup = function()
+-- How the jet starts, as the mission has it: with its engines running (from the runway, 'from parking hot') nothing is waiting by it
+-- (30 Dec). Asked for later the truck comes, as after a landing. A jet that isn't in the mission (a dynamic slot): not known
+local RUNNING = { TakeOff = true, TakeOffParkingHot = true, TakeOffGroundHot = true }
+local function startType(u)
+    local ok, how = pcall(function()
+        local name, id, byId = u:getName(), tonumber(u:getID()), nil
+        for _, side in pairs(env.mission.coalition) do
+            for _, c in pairs(side.country or {}) do
+                for _, g in pairs((c.plane or {}).group or {}) do
+                    for _, m in pairs(g.units or {}) do
+                        local at = g.route and g.route.points and g.route.points[1]
+                        if at and m.name == name then return at.type end
+                        if at and id and m.unitId == id then byId = at.type end      -- (old missions have a key for a name)
+                    end
+                end
+            end
+        end
+        return byId
+    end)
+    return ok and how or nil
+end
+
+-- Initial scene: once the player's jet exists (now, or when it spawns); anyway = however it started
+trySetup = function(anyway)
     local sc = S
     if sc.done or sc.settingUp or sc.connected then return end
+    local u = not anyway and playerUnit()
+    local how = u and startType(u)
+    if RUNNING[how] then
+        if not sc.startLogged then env.info('GroundCrewCart: nothing waiting - the jet starts with its engines running (' .. how .. ')') end
+        sc.startLogged = true
+        return
+    end
     sc.settingUp = true
     local started = relayout(true, function()
         if sc ~= S then return end
@@ -424,7 +466,7 @@ local function settingsChanged()
     local air, power = S.airOn, S.powerOn
     resetScene('settings changed')
     S.airOn, S.powerOn = air, power
-    trySetup()
+    trySetup(true)
 end
 if INST.main and CommsBridge.onConfig then
     CommsBridge.onConfig('GroundCrewCart', settingsChanged)

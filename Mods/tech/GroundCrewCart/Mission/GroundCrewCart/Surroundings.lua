@@ -82,7 +82,7 @@ do
     local C = Object.Category
     local KINDS = { scenery = C.SCENERY, solid = { C.SCENERY, C.STATIC }, units = C.UNIT, aircraft = { C.UNIT, C.STATIC } }
     local function ask(obj, what) return obj[what](obj) end
-    local function read(obj, id)
+    local function read(obj, id, moves)
         local T = { id = id, ours = id and id:sub(1, #OWN_PREFIX) == OWN_PREFIX or false }
         local okT, t = pcall(ask, obj, 'getTypeName')
         T.t = okT and tostring(t) or '?'
@@ -93,6 +93,11 @@ do
         local okD, d = pcall(ask, obj, 'getDesc')
         local b = okD and type(d) == 'table' and d.box
         if b and b.min and b.max then T.b = b end
+        if moves then                                                     -- (an aircraft: 0 or 1, a helicopter)
+            local okV, v = pcall(ask, obj, 'getVelocity')
+            local okU, up = pcall(ask, obj, 'inAir')
+            T.plane, T.v, T.up = okD and type(d) == 'table' and (d.category == 0 or d.category == 1), okV and v or nil, okU and up or false
+        end
         return T
     end
     -- What's been read round this jet, and the notes that go with it: kept when the scene is laid out afresh for a jet that hasn't moved
@@ -129,7 +134,7 @@ do
                 id = ok and id ~= nil and tostring(id) or nil
                 local T = id and known and known[id]
                 if not (T and (T.at == now or still and not T.at)) then
-                    T = read(obj, id)
+                    T = read(obj, id, kind == 'units' or kind == 'aircraft')
                     if not (still and id and id:find('^%d+$')) then T.at = now end        -- (not scenery: good for this moment)
                     if id and known then known[id] = T end
                 end
@@ -599,21 +604,25 @@ Cart.sidesTouch = function(a, pts, typ, on)
     return nil
 end
 
+local function runwaysOf(airbase)
+    local list = {}
+    pcall(function()
+        local ab = airbase and Airbase.getByName(airbase)
+        for _, rw in ipairs(ab and ab:getRunways() or {}) do
+            local h = -(tonumber(rw.course) or 0)          -- DCS gives the course negated
+            list[#list + 1] = { x = rw.position.x, z = rw.position.z, cx = math.cos(h), cz = math.sin(h),
+                                len = (tonumber(rw.length) or 0) / 2 + 10, wid = (tonumber(rw.width) or 45) / 2 + 5,
+                                name = tostring(rw.Name) }
+        end
+    end)
+    return list
+end
 -- How many of the airfield's runways a path (points in the jet's frame) crosses: a vehicle
 -- leaving straight out at Hawkinge drove across the runway onto the grass (16 Dec).
 -- Each runway is its length x width (+10 m / +5 m) about its middle, along its heading; beside: other than those 5 m.
 local function runwayCrossings(a, path, beside)
     if a.runways == nil then
-        a.runways = {}
-        pcall(function()
-            local ab = a.airbase and Airbase.getByName(a.airbase)
-            for _, rw in ipairs(ab and ab:getRunways() or {}) do
-                local h = -(tonumber(rw.course) or 0)          -- DCS gives the course negated
-                a.runways[#a.runways + 1] = { x = rw.position.x, z = rw.position.z, cx = math.cos(h), cz = math.sin(h),
-                                              len = (tonumber(rw.length) or 0) / 2 + 10, wid = (tonumber(rw.width) or 45) / 2 + 5,
-                                              name = tostring(rw.Name) }
-            end
-        end)
+        a.runways = runwaysOf(a.airbase)
         local d = {}
         pcall(function()
             local ab = Airbase.getByName(a.airbase)
@@ -643,6 +652,19 @@ local function runwayCrossings(a, path, beside)
         end
     end
     return #names, names[1]
+end
+
+-- The jet is on a runway: looked at once where it stands, by the length DCS gives (nobody's stand is on one: none of 13,437 scenes on record)
+function Cart.onRunway(a)
+    if a.onRunway == nil then
+        runwayCrossings(a, {})                             -- (fills a.runways: 10 m longer, 5 m wider at each side)
+        a.onRunway = false
+        for _, rw in ipairs(a.runways) do
+            local dx, dz = a.x - rw.x, a.z - rw.z
+            if math.abs(dx * rw.cx + dz * rw.cz) <= rw.len and math.abs(dz * rw.cx - dx * rw.cz) <= rw.wid - 5 then a.onRunway = true end
+        end
+    end
+    return a.onRunway
 end
 
 -- Diagnostic (debugLog = true): what else is around the jet
@@ -693,6 +715,26 @@ local function getAnchor()
     env.info(string.format('GroundCrewCart: parked in %s -> %s (spot %s type %s)', tostring(a.structure or 'the open'),
         a.rule, tostring(a.spotIndex), tostring(a.spotType)))
     return a
+end
+
+-- The jet stands somewhere it has no scene yet: could it have one there? Not on a ship or a runway. And what aircraft it is, for S.mode and its
+-- settings: that was only known from its first scene on, so the first request after a hot start or a landing went straight to DCS, and the power was
+-- on before the truck was there (30 Dec)
+local stoodAt
+Cart.sceneHere = function()
+    local u = playerUnit()
+    local p, typ = u:getPoint(), u:getTypeName()
+    if not S.anchor and S.modeOf ~= typ then
+        local okD, desc = pcall(function() return u:getDesc() end)
+        S.box, S.modeOf = okD and boxOf(desc) or nil, typ
+        S.mode, S.override = aircraftMode(typ, S.box)
+    end
+    if not (stoodAt and (p.x - stoodAt.x) ^ 2 + (p.z - stoodAt.z) ^ 2 < 4) then      -- (asked once a second: looked up once where it stands)
+        local ab = nearestAirbase(p.x, p.z)
+        stoodAt = { x = p.x, z = p.z, runways = runwaysOf(ab and ab:getName()) }
+        stoodAt.ok = not (ab and isShip(ab)) and not Cart.onRunway(stoodAt)
+    end
+    return stoodAt.ok
 end
 
 -- Largest aircraft seen on each neighbouring spot (S.spotSize). Kept once seen, so the layout
@@ -749,6 +791,48 @@ local unitHits = function(a, path, pad)
         end
     end
     return n, first
+end
+
+-- The other aircraft on the ground within reach m of the jet: { T, f, r, v = m/s, onWay }. On its way: moving, or it has moved since the scene was begun
+-- and stands on no stand (it waits for another one, or for our truck). One that has only ever stood there isn't: the layout was made round it
+-- (30 Dec, Nellis F60: two F-14s taxied out across the front as the truck came, and the cart appeared under one)
+Cart.traffic = function(reach)
+    local a, list = S.anchor, {}
+    if not a then return list end
+    S.rolled = S.rolled or {}
+    for _, T in ipairs(Cart.find(a, 'units', a.x, a.z, 1, reach)) do
+        if T.plane and not T.up and T.p and T.id and T.id ~= a.unit and not T.ours then
+            local v = T.v and math.sqrt(T.v.x * T.v.x + T.v.z * T.v.z) or 0
+            local f, r = toFrame(a, T.p.x, T.p.z)
+            local on = v > 0.5
+            if on then S.rolled[T.id] = true
+            elseif S.rolled[T.id] then
+                on = true
+                for _, sp in ipairs(a.spots or {}) do if (sp.f - f) ^ 2 + (sp.r - r) ^ 2 < 8 * 8 then on = false; break end end
+            end
+            list[#list + 1] = { T = T, f = f, r = r, v = v, onWay = on }
+        end
+    end
+    return list
+end
+-- One of them on its way within near m of a way (points { f, r }), or there in 4 or 8 s if it goes straight on? Its type and where it is
+Cart.taxiingBy = function(pts, near)
+    local far = 0
+    for _, q in ipairs(pts) do far = math.max(far, math.sqrt(q[1] * q[1] + q[2] * q[2])) end
+    for _, o in ipairs(Cart.traffic(far + near + 60)) do
+        local vf, vr = 0, 0
+        if o.onWay and o.v > 0.5 then local a = S.anchor; vf, vr = o.T.v.x * a.fx + o.T.v.z * a.fz, o.T.v.x * a.rx + o.T.v.z * a.rz end
+        for s = 0, o.onWay and (o.v > 0.5 and 8 or 0) or -1, 4 do
+            local f, r = o.f + vf * s, o.r + vr * s
+            for i = 1, #pts do
+                local p, q = pts[i], pts[i + 1] or pts[i]
+                local df, dr = q[1] - p[1], q[2] - p[2]
+                local l2 = df * df + dr * dr
+                local t = l2 > 0 and math.max(0, math.min(1, ((f - p[1]) * df + (r - p[2]) * dr) / l2)) or 0
+                if (p[1] + df * t - f) ^ 2 + (p[2] + dr * t - r) ^ 2 < near * near then return o.T.t, o.f, o.r end
+            end
+        end
+    end
 end
 
 -- Is there something right in front of a vehicle (up to 9 m)? jf, jr: where it is, in the jet's frame. sure: under an outline only

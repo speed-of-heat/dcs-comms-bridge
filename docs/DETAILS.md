@@ -76,8 +76,8 @@ Mods/tech/GroundCrewCart/MapFiles.lua                  reads the airfield's taxi
 (The settings folder is called `Settings`, not `Config`: ModManFX would not install a
 folder named `Config` inside the mod.)
 
-Restart DCS and check `Logs\dcs.log` for `COMMSBRIDGE: loaded (bridge) 1.0.0` and, once a mission has
-started, `COMMSBRIDGE: comms wrapper wrapped` and `COMMSBRIDGE: add-ons: GroundCrewCart 1.0.0`.
+Restart DCS and check `Logs\dcs.log` for `COMMSBRIDGE: loaded (bridge) 1.0.1` and, once a mission has
+started, `COMMSBRIDGE: comms wrapper wrapped` and `COMMSBRIDGE: add-ons: GroundCrewCart 1.0.1`.
 
 ### Settings: Options > Special > CommsBridge and GroundCrewCart
 
@@ -489,6 +489,10 @@ end)
 
 ## Known limits
 
+- Whether you start with the engines running is read from the mission (its start type: from the runway, or from parking or the ground, hot). A **dynamic
+  slot** isn't in the mission, so in a session you host the cart is waiting there however you start. On a runway it never is.
+- The truck gives way to aircraft taxiing by its way in, for a minute at most, and nothing is put down under one. An aircraft that starts to taxi
+  once the truck is on its way still meets it: DCS's own stop for it. The truck is then taken off, and the cart appears once the aircraft has gone.
 - Stock DCS (tested without CommsBridge): a **static aircraft of another coalition** anywhere on
   the airfield stops the AI ground crew responding to requests. Same-coalition and neutral statics,
   and live hostile aircraft, don't. Hiding the static makes no difference, nor does the airfield's

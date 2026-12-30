@@ -18,10 +18,52 @@ local canDrive, cartPose, drive, removeDriving = Cart.take('canDrive cartPose dr
 Cart.figures({
     shortCost = 3,            -- a metre short of its place counts as this many on the way
     nextStandCost = 25,       -- metres added for stopping nearer another stand than the jet's own
+    giveWay = 35,             -- metres: an aircraft taxiing this near its way in, and it doesn't set off yet
+    giveWayFor = 60,          -- seconds at most; and as long again once it's there, for one over its place
     arrivePause = 5,          -- in the settings too
 })
 
 local arrived
+
+-- It gives way: true while an aircraft taxies by its way in (pts, as planned; near, m), for giveWayFor s in all. Asked again without pts: still?
+Cart.givesWay = function(pts, near)
+    local P, now = S.passing, timer.getTime()
+    if not P then P = { till = now + num('giveWayFor') }; S.passing = P end
+    if pts then P.pts, P.near = pts, near end
+    if not P.pts then return false end
+    local who, f, r = Cart.taxiingBy(P.pts, P.near)
+    if who and now < P.till then
+        if not P.told then P.told = true; env.info(string.format('GroundCrewCart: %s taxiing by at %.0f,%.0f - the truck waits for it', who, f, r)) end
+        return true
+    end
+    if P.told then env.info('GroundCrewCart: ' .. (who and who .. ' still there after ' .. num('giveWayFor') .. ' s' or 'it has gone by') .. ' - the truck comes'); P.told = nil end
+    P.pts = nil
+    return false
+end
+-- Nothing is put down under an aircraft: fn once none is over the place or about to be. Still one there after giveWayFor s: no scene, the request goes on.
+-- (For timer.scheduleFunction. placing: a held request waits for it)
+Cart.onceClear = function(fn)
+    local sc, t0, told = S, timer.getTime(), nil
+    S.placing, S.comeGen = true, (S.comeGen or 0) + 1
+    local gen = S.comeGen
+    return function()
+        if sc ~= S or gen ~= S.comeGen then return nil end
+        if told and (not S.connected or S.anchor.taxiing) then S.placing = nil; return nil end      -- (not wanted any more)
+        local who = Cart.overPlace()
+        if who and timer.getTime() - t0 < num('giveWayFor') then
+            if not told then told = true; env.info('GroundCrewCart: ' .. who .. ' over its place, or nearly - the scene waits until it has gone') end
+            return timer.getTime() + 1
+        end
+        S.placing = nil
+        if who then
+            S.connected, S.cartAway = false, true
+            env.info('GroundCrewCart: no scene - ' .. who .. ' stands in its place')
+            return nil
+        end
+        fn()
+        return nil
+    end
+end
 
 -- The stand's own line often bends off one way only, the way the jets go. Coming from the other side it went on past, and hooked back in along that
 -- (F-14, Nevatim 52: 'trying to follow its departure path on the way in, but it is coming in from the opposite direction' - 27 Dec). So where its
@@ -697,6 +739,7 @@ local function towDriveIn(truck)
         return p, w
     end
     local plan, pwhy
+    local rigid0 = S.rigid
     local notes = {}
     for attempt = 1, 6 do
         if attempt == 6 then break end
@@ -721,6 +764,8 @@ local function towDriveIn(truck)
         plan, pwhy = nil, 'the taxiways in are blocked (' .. table.concat(notes, '; ') .. ')'
     end
     env.info(string.format('GroundCrewCart: planning the way in took %.0f ms', (os.clock() - tp0) * 1000))
+    -- (it's planned again once they've gone by)
+    if Cart.givesWay(plan and plan.pts or { { 0, 0 } }, plan and num('giveWay') or 60) then S.rigid = rigid0; return 'waits' end
     if plan then
         local start = plan.pts[1]
         local wpts = {}
@@ -744,10 +789,8 @@ local function towDriveIn(truck)
             if S.trackFinish then S.trackFinish('stopped'); S.trackFinish = nil end   -- (it stopped; then swapped)
             S.towPose = nil
             removeDriving()
-            local sc = S
             local how = truck and ', put in its place' or S.rigid and ', turned round' or ', hitched'
-            S.placing = true                                -- (not gone: a held request waits for it)
-            timer.scheduleFunction(function() if sc == S then S.placing = nil; arrived(why .. how) end end, nil, timer.getTime() + 0.5)
+            timer.scheduleFunction(Cart.onceClear(function() arrived(why .. how) end), nil, timer.getTime() + 0.5)
         end
         if drive('in', o.type, sx, sy, shdg, wpts, onArrive, { x = fx, y = fy, hdg = a.hdg + plan.h },
                  plan.wide and { over = 0, stray = 5 } or { over = (S.rigid or plan.direct) and 2 or (type(t) == 'table' and t.stopShort) }) then

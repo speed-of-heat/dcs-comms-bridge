@@ -64,7 +64,10 @@ It applies from the next mission you start.
 2. Open the comms menu, **F8 Ground Crew**, and ask for ground power or ground air. VAICOM works too.
 3. Start up, then ask them to disconnect. Once power and air are both off, they drive away.
 4. Need them again, or just landed? Park, stop and ask. The truck takes about a minute, and power or air comes on once it's plugged in.
+   If another aircraft is taxiing past, the truck lets it go first.
 5. Forgot to send them away? Just taxi. Anything in your way is cleared.
+
+If you start with the engines running, nobody's waiting. Park and ask, and the truck drives in. They never come to you on a runway.
 
 In the F-4E, ask your crew chief on the Jester wheel as normal.
 

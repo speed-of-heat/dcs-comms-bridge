@@ -345,6 +345,7 @@ drive = function(kind, typ, x, y, hdg, pts, onEnd, final, opts)
             end)
         else
             local p = u:getPoint()
+            if kind == 'in' and S.anchor and timer.getTime() >= (was.looked or 0) then was.looked = timer.getTime() + 1; Cart.traffic(80) end   -- (who's on his way)
             local d = math.sqrt((p.x - last.x) ^ 2 + (p.z - last.y) ^ 2)
             local okV, v = pcall(function() return u:getVelocity() end)
             local sp = okV and v and math.sqrt(v.x * v.x + v.z * v.z) or 1
