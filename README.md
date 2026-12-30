@@ -5,7 +5,7 @@
 Start parked and there's a start cart and a ground crew waiting by your jet. Ask for power or air and they plug you in. When you're done they pack up
 and drive off.
 
-**[Download](https://github.com/speed-of-heat/dcs-comms-bridge/releases)** | **[Player guide](docs/PLAYER_GUIDE.md)** | **[Build your own](docs/BUILDING.md)**
+**[Watch it work](https://youtu.be/GE8z8_e_bco)** (under 2 minutes) | **Download** from [DCS User Files](https://files.digitalcombatsimulator.com/en/files/3352873/) or [GitHub](https://github.com/speed-of-heat/dcs-comms-bridge/releases) | **[Player guide](docs/PLAYER_GUIDE.md)** | **[Build your own](docs/BUILDING.md)**
 
 ## Two mods
 
