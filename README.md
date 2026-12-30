@@ -40,6 +40,13 @@ to send.
 - [How it all works](docs/DETAILS.md): settings, how the cart finds its place, how the truck drives, known limits.
 - [Add-ons](docs/ADDONS.md): make a mod of your own on CommsBridge. There's a small working one in [examples/GroundCrewLog](examples/GroundCrewLog).
 
+## Made with AI
+
+Claude, Anthropic's AI, wrote nearly all of the code and most of the guides. The idea, the decisions about how it should behave and the test flying are mine: I flew it in
+DCS, over and over, until it did what I wanted. If something's broken, it's mine to sort out.
+
+There's no AI in the mods themselves. They're plain Lua scripts you can read, they run on your own PC and they don't send anything anywhere.
+
 ## Who made this
 
 By speed-of-heat, speedofheat@outlook.com. THIS MATERIAL IS NOT MADE OR SUPPORTED BY EAGLE DYNAMICS SA.
