@@ -32,7 +32,7 @@ The [player guide](docs/PLAYER_GUIDE.md) has the rest: which aircraft get what, 
 
 ## Help and comments
 
-Something not right? [Open an issue](https://github.com/speed-of-heat/dcs-comms-bridge/issues). The end of the [player guide](docs/PLAYER_GUIDE.md) says what
+Something not right, or something to say? Post in [the forum thread](https://forum.dcs.world/topic/395588-ground-crew-cart-and-commsbridge-a-start-cart-and-crew-that-react-to-your-radio-calls/) or [open an issue](https://github.com/speed-of-heat/dcs-comms-bridge/issues). The end of the [player guide](docs/PLAYER_GUIDE.md) says what
 to send.
 
 ## For the curious
