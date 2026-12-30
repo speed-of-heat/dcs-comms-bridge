@@ -42,7 +42,7 @@ to send.
 
 ## Made with AI
 
-Claude, Anthropic's AI, wrote nearly all of the code and most of the guides. The idea, the decisions about how it should behave and the test flying are mine: I flew it in
+Claude, Anthropic's AI, wrote all of the code and most of the guides. The idea, the decisions about how it should behave and the test flying are mine: I flew it in
 DCS, over and over, until it did what I wanted. If something's broken, it's mine to sort out.
 
 There's no AI in the mods themselves. They're plain Lua scripts you can read, they run on your own PC and they don't send anything anywhere.
