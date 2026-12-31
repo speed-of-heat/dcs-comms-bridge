@@ -350,6 +350,16 @@ local function driveOff(from)
             table.insert(wp, 1, { x = x1, y = y1, slow = true })
         end
         local x, y = jetToWorld(f, r)
+        if not from then                                            -- (an aircraft taxiing by the first of its way: that one first)
+            local pts, far = {}, 0
+            for _, q in ipairs(wp) do
+                local qf, qr = toFrame(a, q.x, q.y)
+                if #pts > 0 then far = far + math.sqrt((qf - pts[#pts][1]) ^ 2 + (qr - pts[#pts][2]) ^ 2) end
+                pts[#pts + 1] = { qf, qr }
+                if far > 90 then break end
+            end
+            if Cart.givesWay(pts, num('giveWay')) then return 'waits' end
+        end
         S.offEnd = wp[#wp]
         if drive('off', typ, x, y, a.hdg + ph, wp, function(why2)
             env.info('GroundCrewCart: ' .. tostring(typ) .. ' gone' .. with .. ' (' .. why2 .. ')')

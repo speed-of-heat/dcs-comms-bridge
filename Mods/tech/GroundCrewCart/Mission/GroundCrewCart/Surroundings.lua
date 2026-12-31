@@ -793,27 +793,111 @@ local unitHits = function(a, path, pad)
     return n, first
 end
 
--- The other aircraft on the ground within reach m of the jet: { T, f, r, v = m/s, onWay }. On its way: moving, or it has moved since the scene was begun
+-- The other aircraft on the ground within reach m of the jet: { T, f, r, v = m/s, w = its turn, rad/s, top = the fastest it's been seen, onWay }. On its way: moving, or it has moved since the scene was begun
 -- and stands on no stand (it waits for another one, or for our truck). One that has only ever stood there isn't: the layout was made round it
 -- (30 Dec, Nellis F60: two F-14s taxied out across the front as the truck came, and the cart appeared under one)
+Cart.rolled, Cart.turning = {}, {}                              -- (from one scene to the next: one that stands in a queue is still on its way)
 Cart.traffic = function(reach)
     local a, list = S.anchor, {}
     if not a then return list end
-    S.rolled = S.rolled or {}
+    local rolled, turning = Cart.rolled, Cart.turning
+    local now = timer.getTime()
     for _, T in ipairs(Cart.find(a, 'units', a.x, a.z, 1, reach)) do
         if T.plane and not T.up and T.p and T.id and T.id ~= a.unit and not T.ours then
             local v = T.v and math.sqrt(T.v.x * T.v.x + T.v.z * T.v.z) or 0
             local f, r = toFrame(a, T.p.x, T.p.z)
             local on = v > 0.5
-            if on then S.rolled[T.id] = true
-            elseif S.rolled[T.id] then
+            if on then rolled[T.id] = true
+            elseif rolled[T.id] then
                 on = true
                 for _, sp in ipairs(a.spots or {}) do if (sp.f - f) ^ 2 + (sp.r - r) ^ 2 < 8 * 8 then on = false; break end end
             end
-            list[#list + 1] = { T = T, f = f, r = r, v = v, onWay = on }
+            local h = T.x and math.atan2(T.x.z, T.x.x) or 0
+            local k = turning[T.id] or { h = h, t = now, w = 0, top = 0 }
+            turning[T.id] = k
+            if now - k.t > 0.2 then
+                k.w = math.max(-0.7, math.min(0.7, ((h - k.h + math.pi) % (2 * math.pi) - math.pi) / (now - k.t)))
+                k.h, k.t = h, now
+            end
+            k.top = math.max(k.top, v)
+            -- (braking: how much slower than at any time in the last 2 s)
+            k.was = k.was or {}
+            local slower = 0
+            for i = #k.was, 1, -1 do
+                if now - k.was[i][1] > 2 then table.remove(k.was, i) else slower = math.max(slower, k.was[i][2] - v) end
+            end
+            if not k.was[#k.was] or now > k.was[#k.was][1] then k.was[#k.was + 1] = { now, v } end
+            k.since = v < 0.5 and (k.since or now) or nil                       -- (standing since)
+            list[#list + 1] = { T = T, f = f, r = r, v = v, onWay = on, h = h, w = k.w, top = k.top, slower = slower, still = k.since and now - k.since or 0 }
         end
     end
     return list
+end
+-- Will one of them (o, as above) be over a place on the map (rad m round it) within secs, going on and turning as it does now? vx, vz: how that place moves (our truck)
+Cart.sweeps = function(o, x, z, rad, secs, vx, vz)
+    local b, h, px, pz = o.T.b, o.h, o.T.p.x, o.T.p.z
+    if not b then return false end
+    for i = 0, o.v > 0.5 and math.ceil(secs / 0.25) or 0 do
+        local c, s = math.cos(h), math.sin(h)
+        local dx, dz = x + (vx or 0) * 0.25 * i - px, z + (vz or 0) * 0.25 * i - pz
+        local f, r = dx * c + dz * s, -dx * s + dz * c
+        if f > b.min.x - rad and f < b.max.x + rad and r > b.min.z - rad and r < b.max.z + rad then return true end
+        h = h + o.w * 0.25
+        px, pz = px + math.cos(h) * o.v * 0.25, pz + math.sin(h) * o.v * 0.25
+    end
+    return false
+end
+-- Is a place straight ahead of it, or beside it, within its wings (pad m wider) and less than far m off?
+Cart.inItsLane = function(o, x, z, pad, far)
+    local b = o.T.b
+    if not b then return false end
+    local dx, dz, c, s = x - o.T.p.x, z - o.T.p.z, math.cos(o.h), math.sin(o.h)
+    local f, r = dx * c + dz * s, -dx * s + dz * c
+    return f > b.min.x - pad and f < b.max.x + far and r > b.min.z - pad and r < b.max.z + pad
+end
+-- How far a place is off the way of one of them: off the taxi line it's following, up to 110 m on, or with no line there off its way straight on. Not by where it points alone:
+-- an F-5 steering back to its line after a corner, 47 m off, seemed to be coming over the cart too ('on this last test with an F-5 everything vanishes', 31 Dec)
+-- And true if it's by the line
+Cart.offItsWay = function(o, x, z)
+    local a, c, s = S.anchor, math.cos(o.h), math.sin(o.h)
+    local dx, dz = x - o.T.p.x, z - o.T.p.z
+    local ahead, off = dx * c + dz * s, math.abs(-dx * s + dz * c)
+    local g = a.taxiG
+    if not g then return off end
+    if o.pts == nil then                                        -- (once for each look round: Cart.traffic)
+        local h = o.h - a.hdg
+        local cf, cr = math.cos(h), math.sin(h)
+        local start, sd
+        for id = 1, #g.f do
+            local df, dr = g.f[id] - o.f, g.r[id] - o.r
+            local on, side = df * cf + dr * cr, math.abs(dr * cf - df * cr)
+            if on > -5 and on < 40 and side < 6 and not g.closed[id] and next(g.cost[id]) then
+                local d = math.abs(on) + 5 * side
+                if not sd or d < sd then start, sd = id, d end
+            end
+        end
+        o.pts = start and Cart.lineOn(g.f, g.r, g.cost, g.line, start, h, 110) or false
+    end
+    local pts = o.pts
+    if not pts or pts.len < ahead - 10 then return off end
+    local f, r = toFrame(a, x, z)
+    local best = math.huge
+    for i = 2, #pts do
+        local p, q = pts[i - 1], pts[i]
+        local df, dr = q[1] - p[1], q[2] - p[2]
+        local l2 = df * df + dr * dr
+        local t = l2 > 0 and math.max(0, math.min(1, ((f - p[1]) * df + (r - p[2]) * dr) / l2)) or 0
+        best = math.min(best, math.sqrt((p[1] + df * t - f) ^ 2 + (p[2] + dr * t - r) ^ 2))
+    end
+    return best, true
+end
+-- Is one of them going to be over a place (rad m round it), straight ahead up to far m off or on round the bend along its taxi line? That line is what DCS goes by: an F-5 stood 50 m
+-- short of the truck for good, wide of its line after the corner and facing off it, so by its nose the truck wasn't in its way (the picture, 31 Dec)
+Cart.comesOver = function(o, x, z, rad, far)
+    if Cart.inItsLane(o, x, z, rad, far) then return true end
+    if o.top < 2 then return false end
+    local off, byLine = Cart.offItsWay(o, x, z)
+    return byLine and off < math.max(o.T.b.max.z, -o.T.b.min.z) + rad or false
 end
 -- One of them on its way within near m of a way (points { f, r }), or there in 4 or 8 s if it goes straight on? Its type and where it is
 Cart.taxiingBy = function(pts, near)

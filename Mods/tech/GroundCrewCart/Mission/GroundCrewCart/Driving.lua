@@ -345,12 +345,41 @@ drive = function(kind, typ, x, y, hdg, pts, onEnd, final, opts)
             end)
         else
             local p = u:getPoint()
-            if kind == 'in' and S.anchor and timer.getTime() >= (was.looked or 0) then was.looked = timer.getTime() + 1; Cart.traffic(80) end   -- (who's on his way)
             local d = math.sqrt((p.x - last.x) ^ 2 + (p.z - last.y) ^ 2)
             local okV, v = pcall(function() return u:getVelocity() end)
             local sp = okV and v and math.sqrt(v.x * v.x + v.z * v.z) or 1
             stopped = (sp < 0.3) and stopped + 1 or 0
             begun = begun or sp > 0.5
+            -- An aircraft on its way near it: DCS sees to that. The aircraft stops, the truck goes round it, up to 13 m off its line, and both go on (head on, 5 of 5; 31 Dec). So
+            -- it isn't put back on its line or taken off for being off it, or for what's in front of it. Only when the aircraft can't stop any more, it's gone
+            -- (across its nose an F-5 ran into it, 2 of 3). Nor where there's no way round: its own place by the jet is in that aircraft's lane as well (Nellis F20, 31 Dec: nose to
+            -- nose for 16 s, then it crept on and through the F-14's nose), or they've stood nose to nose for 5 s anywhere
+            local dodging, hit, facing, wait = false, nil, nil, 5
+            if S.anchor then
+                if timer.getTime() >= (was.looked or 0) then
+                    was.looked = timer.getTime() + 0.5
+                    was.near = Cart.traffic(math.sqrt((p.x - S.anchor.x) ^ 2 + (p.z - S.anchor.z) ^ 2) + 110)
+                end
+                for _, o in ipairs(was.near or {}) do
+                    local far2 = (o.T.p.x - p.x) ^ 2 + (o.T.p.z - p.z) ^ 2
+                    if o.onWay and o.top > 2 and Cart.comesOver(o, p.x, p.z, 2, 100) then
+                        if kind == 'in' and final and Cart.comesOver(o, final.x, final.y, 2.5, 100) then facing, wait = o, 0.8
+                        elseif o.v < 1 and sp < 2.5 and far2 < 60 * 60 then facing = facing or o end
+                    end
+                    if o.onWay and far2 < 40 * 40 then
+                        was.dodge = timer.getTime() + 6
+                        if o.v > 3 and okV and v then
+                            local okO, h = pcall(function() local w = u:getPosition(); return math.atan2(w.x.z, w.x.x) end)
+                            for _, e in ipairs(okO and { 0, 2.7, -2.7 } or {}) do
+                                if Cart.sweeps(o, p.x + e * math.cos(h), p.z + e * math.sin(h), 1.3, 1.5, v.x, v.z) then hit = o end
+                            end
+                        end
+                    end
+                end
+                dodging = timer.getTime() < (was.dodge or 0)
+                was.facing = facing and (was.facing or timer.getTime()) or nil
+                if facing and timer.getTime() - was.facing >= wait then hit = hit or facing end
+            end
             local toEnd = kind == 'in' and final and S.anchor and math.sqrt((p.x - final.x) ^ 2 + (p.z - final.y) ^ 2)
             if toEnd and toEnd > 2.5 and toEnd < 100 and begun then
                 local offNow, k, part = offRoute(route, p.x, p.z)
@@ -369,7 +398,7 @@ drive = function(kind, typ, x, y, hdg, pts, onEnd, final, opts)
                 -- ('lets not do the double hop? lets just hop into place' - 27 Dec, Hatzerim 155). That's the last turn in: that day it
                 -- went off its line 4 to 21 m from its place 46 times, and 12 times 29 m or more from it. Further out if it's getting further from it as well ('some veer off on respawn
                 -- approach', H-3 40, 9 m; round the hangar at Brand 3, 19 m; 12 of 454 ways in did that)
-                local hop = (opts.hops or 0) < 4 and offNow > stray and timer.getTime() - t0 > (opts.hops and 1.5 or 4)
+                local hop = not dodging and (opts.hops or 0) < 4 and offNow > stray and timer.getTime() - t0 > (opts.hops and 1.5 or 4)
                 if hop then
                     local o = u:getPosition()
                     local h = math.atan2(o.x.z, o.x.x)
@@ -391,7 +420,7 @@ drive = function(kind, typ, x, y, hdg, pts, onEnd, final, opts)
                     why = 'lost'
                 end
                 -- Beside its route, 45 m from its place: the last part from where it is. Further out it's left alone
-                if not why and toEnd < 45 and toEnd >= 30 and offNow > stray and not opts.fromHere and (was.tried or 0) < 3 and timer.getTime() - (was.triedAt or -9) > 2 then
+                if not why and not dodging and toEnd < 45 and toEnd >= 30 and offNow > stray and not opts.fromHere and (was.tried or 0) < 3 and timer.getTime() - (was.triedAt or -9) > 2 then
                     was.tried, was.triedAt = (was.tried or 0) + 1, timer.getTime()
                     local okL, pts2, w = pcall(function()
                         local o = u:getPosition()
@@ -435,7 +464,7 @@ drive = function(kind, typ, x, y, hdg, pts, onEnd, final, opts)
             -- 27 Dec). There DCS counts a whole group of shelters as one building of 161 x 239 m, the jet in it. Set off on its line it keeps to
             -- it (Hatzerim 157: 8 of 8), so it's put on it, 3 m on. Of 3,995 drives out since 25 Dec 100 had done this, at 51 stands. (Noticed by the way it faced, not within 45 deg
             -- of anywhere its route goes in the next 25 m, Nevatim 62 was 13 m off, and jumped 14)
-            if leaving and S.anchor and begun and (opts.hops or 0) < 2 and timer.getTime() - t0 > 2 then
+            if leaving and S.anchor and begun and not dodging and (opts.hops or 0) < 2 and timer.getTime() - t0 > 2 then
                 local offNow, k, part = offRoute(route, p.x, p.z)
                 if offNow > 4 then
                     local o = u:getPosition()
@@ -464,7 +493,7 @@ drive = function(kind, typ, x, y, hdg, pts, onEnd, final, opts)
                 local jf, jr = toFrame(S.anchor, p.x, p.z)
                 -- coming, and lost: DCS took it 40 m off its way, through the hangars, for 4 minutes (Hatzerim 4, the one of 693
                 -- drives in; 24 Dec). It's put in its place, as when it takes too long
-                if kind == 'in' and jf * jf + jr * jr >= 40 * 40 then
+                if kind == 'in' and not dodging and jf * jf + jr * jr >= 40 * 40 then
                     local off = offRoute(route, p.x, p.z)
                     -- (or 8 m off with something in front of it: into the hangars beside Tel Nof 22 and 108 it went, and a jet in there; 25 Dec)
                     if off and off > 25 or off and off > 8 and Cart.runsInto(u, jf, jr, true) then
@@ -477,7 +506,7 @@ drive = function(kind, typ, x, y, hdg, pts, onEnd, final, opts)
                     -- DCS wouldn't drive to the end of the way out at Kabul 150 and wandered the base
                     -- (a drive test: a Hummer told to go 150 m down that taxiway turned off near its end
                     -- and circled; 20 m to the left it went straight there - 21 Dec)
-                    local off = offRoute(route, p.x, p.z)
+                    local off = not dodging and offRoute(route, p.x, p.z) or nil
                     -- (sent on a new way: DCS takes some 5 s to turn onto it. Judged at once, it was sent on three times in 5.5 s and given up
                     -- on as it began to turn: Nevatim 132, 26 Dec)
                     if (opts.again or 0) > 0 and off then
@@ -535,7 +564,7 @@ drive = function(kind, typ, x, y, hdg, pts, onEnd, final, opts)
                             end
                         end
                     end
-                    local off = offRoute(route, p.x, p.z)
+                    local off = not dodging and offRoute(route, p.x, p.z) or nil
                     local maxOff = num('driveGuardOff')
                     -- off its route: is there anything in front of it? (Its route was looked at when it was
                     -- planned, not the ground beside it - Creech 43 ran into something there.)
@@ -549,8 +578,8 @@ drive = function(kind, typ, x, y, hdg, pts, onEnd, final, opts)
                             if nA == 0 then nA, wA = unitHits(S.anchor, line, 1) end
                             if nA > 0 then ahead = tostring(wA) end
                         end
-                    elseif sp > 0.8 then
-                        -- on its route: an aircraft right in front of it, there since the route was planned
+                    elseif sp > 0.8 and not dodging then
+                        -- on its route: an aircraft standing right in front of it, there since the route was planned (DCS drives through it: an F-14, 31 Dec)
                         local okH, ph = pcall(function() local o = u:getPosition(); return math.atan2(o.x.z, o.x.x) - S.anchor.hdg end)
                         if okH and ph then
                             local cf, cr = math.cos(ph), math.sin(ph)
@@ -636,6 +665,10 @@ drive = function(kind, typ, x, y, hdg, pts, onEnd, final, opts)
                 -- (a hangar in front of it by its outline only: is it really there?)
                 if why and was.into and was.maybe and okU and not Cart.runsInto(u, jf, jr, true) then why, was.into = nil, nil; S.runNotes['gone early'] = nil end
             end
+            if hit and not (why and why:find('^arrived')) then
+                why = string.format('out of the way of %s, taxiing at %.0f,%.0f', hit.T.t, hit.f, hit.r)
+                S.runNotes = S.runNotes or {}; S.runNotes['out of an aircraft\'s way'] = true
+            end
             if why then
             elseif final then
                 local dd = math.sqrt((p.x - final.x) ^ 2 + (p.z - final.y) ^ 2)
@@ -703,6 +736,10 @@ scoreRun = function(kind, pts, how, secs)
         -- not the jet's own shelter: it stands under it, so every track starts 'inside' it (Sinai 01)
         nS, wS, _, lights = pathHits(a, pts, 1.2, nil, true)
         nU, wU = unitHits(a, pts, 0.5)
+        -- (one that's taxiing is somewhere else by now: Nellis F20, 31 Dec, an F-14 let the truck by and then went on over its track)
+        for _, o in ipairs(nU > 0 and Cart.traffic(150) or {}) do
+            if o.onWay and tostring(wU) == o.T.t then nU, wU = 0, nil; S.runNotes = S.runNotes or {}; S.runNotes['met an aircraft'] = true; break end
+        end
         for _, h in ipairs(_G.CommsBridge.testHits or {}) do      -- (the auto-test: destroyed, so not found above)
             if timer.getTime() - h.t <= (secs or 0) + 5 then
                 local f, r = toFrame(a, h.x, h.z)

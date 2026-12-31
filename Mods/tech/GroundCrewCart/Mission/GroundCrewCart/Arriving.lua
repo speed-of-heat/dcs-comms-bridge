@@ -18,6 +18,8 @@ local canDrive, cartPose, drive, removeDriving = Cart.take('canDrive cartPose dr
 Cart.figures({
     shortCost = 3,            -- a metre short of its place counts as this many on the way
     nextStandCost = 25,       -- metres added for stopping nearer another stand than the jet's own
+    asideSecs = 3,            -- what stands there: gone this long before an aircraft would touch it
+    asideGap = 0.8,           -- or come this near, m
     giveWay = 35,             -- metres: an aircraft taxiing this near its way in, and it doesn't set off yet
     giveWayFor = 60,          -- seconds at most; and as long again once it's there, for one over its place
     arrivePause = 5,          -- in the settings too
@@ -36,7 +38,8 @@ Cart.givesWay = function(pts, near)
         if not P.told then P.told = true; env.info(string.format('GroundCrewCart: %s taxiing by at %.0f,%.0f - the truck waits for it', who, f, r)) end
         return true
     end
-    if P.told then env.info('GroundCrewCart: ' .. (who and who .. ' still there after ' .. num('giveWayFor') .. ' s' or 'it has gone by') .. ' - the truck comes'); P.told = nil end
+    P.late = who                                                -- (still one there: coming in, the truck isn't sent)
+    if P.told then env.info('GroundCrewCart: ' .. (who and who .. ' still there after ' .. num('giveWayFor') .. ' s' or 'it has gone by - the truck sets off')); P.told = nil end
     P.pts = nil
     return false
 end
@@ -49,8 +52,10 @@ Cart.onceClear = function(fn)
     return function()
         if sc ~= S or gen ~= S.comeGen then return nil end
         if told and (not S.connected or S.anchor.taxiing) then S.placing = nil; return nil end      -- (not wanted any more)
-        local who = Cart.overPlace()
-        if who and timer.getTime() - t0 < num('giveWayFor') then
+        -- (one that's only coming, too, or it'd be gone again at once; it may stand just then, for the truck)
+        local since = timer.getTime() - t0
+        local who = Cart.overPlace(since < 5 and 'any' or since < num('giveWayFor') and 'moving' or nil)
+        if who and since < num('giveWayFor') then
             if not told then told = true; env.info('GroundCrewCart: ' .. who .. ' over its place, or nearly - the scene waits until it has gone') end
             return timer.getTime() + 1
         end
@@ -766,6 +771,18 @@ local function towDriveIn(truck)
     env.info(string.format('GroundCrewCart: planning the way in took %.0f ms', (os.clock() - tp0) * 1000))
     -- (it's planned again once they've gone by)
     if Cart.givesWay(plan and plan.pts or { { 0, 0 } }, plan and num('giveWay') or 60) then S.rigid = rigid0; return 'waits' end
+    -- A queue on its way in that doesn't move, or an aircraft where it would start: no drive, it's in its place as soon as that's clear. (Sent off after its 60 s it was put down on
+    -- the F-5 that stood there: HIT; the flight, Nellis F20, 31 Dec, 16:48:49)
+    local who = S.passing and S.passing.late
+    if plan and not who then
+        local x, z = jetToWorld(plan.pts[1][1], plan.pts[1][2])
+        for _, T in ipairs(Cart.find(a, 'units', x, z, 1, 25)) do if T.plane and not T.up and not T.ours and Cart.inBox(T, x, z, 5) then who = T.t; break end end
+    end
+    if plan and who then
+        env.info('GroundCrewCart: ' .. who .. ' in the way of the truck - it is put in its place instead')
+        S.rigid = rigid0
+        return nil
+    end
     if plan then
         local start = plan.pts[1]
         local wpts = {}
@@ -853,6 +870,7 @@ arrived = function(why)
     local waited = 0
     local function cartThere()
         if not towObject() then return true end          -- no tow vehicle: the truck is the cart
+        if S.aside and S.aside[PARKED_NAME] then return true end          -- (out of a taxiing aircraft's way for the moment)
         local ok, c = pcall(StaticObject.getByName, PARKED_NAME)
         return ok and c ~= nil
     end

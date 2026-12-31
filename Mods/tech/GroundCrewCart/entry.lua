@@ -5,7 +5,7 @@ declare_plugin("GroundCrewCart", {
     dirName       = current_mod_path,
     displayName   = "Ground Crew Cart",
     shortName     = "Ground Crew Cart",
-    version       = "1.0.1",
+    version       = "1.0.2",
     state         = "installed",
     developerName = "speed-of-heat",
     info          = _("A ground power / air start cart and crew beside your jet. An add-on for CommsBridge, which it needs.\n\nSettings: Options > Special > GroundCrewCart.\n\nBy speed-of-heat, speedofheat@outlook.com.\nTHIS MATERIAL IS NOT MADE OR SUPPORTED BY EAGLE DYNAMICS SA."),

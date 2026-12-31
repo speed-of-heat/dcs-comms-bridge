@@ -76,8 +76,8 @@ Mods/tech/GroundCrewCart/MapFiles.lua                  reads the airfield's taxi
 (The settings folder is called `Settings`, not `Config`: ModManFX would not install a
 folder named `Config` inside the mod.)
 
-Restart DCS and check `Logs\dcs.log` for `COMMSBRIDGE: loaded (bridge) 1.0.1` and, once a mission has
-started, `COMMSBRIDGE: comms wrapper wrapped` and `COMMSBRIDGE: add-ons: GroundCrewCart 1.0.1`.
+Restart DCS and check `Logs\dcs.log` for `COMMSBRIDGE: loaded (bridge) 1.0.2` and, once a mission has
+started, `COMMSBRIDGE: comms wrapper wrapped` and `COMMSBRIDGE: add-ons: GroundCrewCart 1.0.2`.
 
 ### Settings: Options > Special > CommsBridge and GroundCrewCart
 
@@ -309,6 +309,24 @@ cart and crew are kept out of the taxi paths next to you:
 - The scene is fixed to where your jet was when it was first placed, and is set up once
   mission time starts running (not while paused at the start screen).
 
+#### Other aircraft taxiing by
+
+What DCS does by itself (Nellis, December 2026): meeting our truck head on, a taxiing AI jet stops and the truck
+drives round it. A truck standing in its lane stops the jet for good. It only looks for the middle of the truck, about as far out
+as its own wing, so an F-5 hit the front of a truck 4 m from its line, and it doesn't see the cart at all: both were destroyed.
+So the cart keeps out of the way, and never the other way round:
+
+- **Coming and leaving**, the truck waits while an aircraft taxies by its way (`giveWay` 35 m), a minute at most. Coming in, if there's still one
+  in the way then, it doesn't drive: the cart and crew are just there once their place is clear.
+- **On the road** it's left to DCS, as long as there's a way round. The truck is taken off when a jet is about to run into it, when the two have stood nose to
+  nose for 5 s, and, coming in, when its place beside you is in that jet's lane too. Then it's in place, cart and crew with it, once the jet has gone by.
+- **Standing by your jet**, the truck goes when an aircraft on its way brakes or stands for it (by the taxi line that's following, or if it has stood 8 s with the truck roughly in front of it), or would touch it within `asideSecs` (3 s). If it
+  would touch the cart or a crewman as well, all of it goes at once. They're back 1 s after it's clear. Power and air stay on, and what you ask for meanwhile
+  counts: the right scene comes back.
+- Your own jet is another matter: the truck's distance to that is watched all the time, as before.
+
+`dcs.log`: `F-5E-3 taxiing at 18,40 - the truck, cart and crew out of its way`, then `it has gone by - they are back`; `F-14B taxiing by at 33,86 - the truck waits for it`.
+
 ### Roofs, walls and structures
 
 DCS puts statics on top of any roof above them in some cases: crew figures always (e.g. the
@@ -491,8 +509,8 @@ end)
 
 - Whether you start with the engines running is read from the mission (its start type: from the runway, or from parking or the ground, hot). A **dynamic
   slot** isn't in the mission, so in a session you host the cart is waiting there however you start. On a runway it never is.
-- The truck gives way to aircraft taxiing by its way in, for a minute at most, and nothing is put down under one. An aircraft that starts to taxi
-  once the truck is on its way still meets it: DCS's own stop for it. The truck is then taken off, and the cart appears once the aircraft has gone.
+- The truck gives way to aircraft taxiing by, for a minute at most, and nothing is put down under one. An aircraft that starts to taxi
+  once the truck is on its way still meets it: DCS's own stop, and the truck drives round them, sometimes close under a wing.
 - Stock DCS (tested without CommsBridge): a **static aircraft of another coalition** anywhere on
   the airfield stops the AI ground crew responding to requests. Same-coalition and neutral statics,
   and live hostile aircraft, don't. Hiding the static makes no difference, nor does the airfield's

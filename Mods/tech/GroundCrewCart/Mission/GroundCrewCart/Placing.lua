@@ -456,6 +456,7 @@ local function place(o)
                        or o.crew) then
         return 0                    -- the truck is away or on its way (and the crew with it)
     end
+    if S.aside and (S.asideAll or o.tow) then S.aside[o.name] = o; return 0 end      -- (out of a taxiing aircraft's way: it comes back with the rest)
     if o.tow then
         if S.noTow or Group.getByName(DRIVE_NAME) then return 0 end   -- left out, or there already
     elseif StaticObject.getByName(o.name) then return 0 end
@@ -532,6 +533,7 @@ local function place(o)
 end
 
 local function removeStatic(name)
+    if S.aside then S.aside[name] = nil end
     if name == TOW_NAME then                    -- the parked tow vehicle (not one that is driving)
         local g = not S.driving and Group.getByName(DRIVE_NAME)
         if g then pcall(function() g:destroy() end) end
@@ -595,19 +597,113 @@ local function placeState(state)
     end
 end
 
--- An aircraft on its way over the scene's place, or there within 8 s if it goes straight on? Its type
-Cart.overPlace = function()
+-- An aircraft on its way over the scene's place, or there within 8 s if it goes straight on? Its type. ahead: or with that place in its lane, up to 100 m off ('moving'; 'any': one that stands, too)
+Cart.overPlace = function(ahead)
     local a = S.anchor
     if not a or not S.layout then return nil end
-    for _, t in ipairs(Cart.traffic(80)) do
+    for _, t in ipairs(Cart.traffic(ahead and 115 or 80)) do
         for _, o in ipairs(t.onWay and t.T.b and objects() or {}) do
             local f, r = transform(o, S.layout.side, S.layout.angle)
             local x, z = a.x + a.fx * f + a.rx * r, a.z + a.fz * f + a.rz * r
+            if ahead and t.top > 2 and (ahead == 'any' or t.v > 0.5) and Cart.comesOver(t, x, z, (o.rad or 0.5) + 1.5, 100) then return t.T.t end
             for s = 0, t.v > 0.5 and 8 or 0 do
                 if Cart.inBox(t.T, x - (s > 0 and t.T.v.x * s or 0), z - (s > 0 and t.T.v.z * s or 0), (o.rad or 0.5) + 1.5) then return t.T.t end
             end
         end
     end
+end
+
+-- Out of a taxiing aircraft's way, and back when it's gone by. DCS's own (Nellis, 31 Dec, HISTORY: Our truck and a taxiing AI aircraft) doesn't see the cart at all, and of
+-- the truck only its middle: an F-5 ran into either where they stood 4 m off its line, and both were lost; for a truck nearer its line an F-14 stops, some 50 m short, till it's gone.
+-- So what an aircraft on its way would touch within asideSecs is taken away. The truck before that, as soon as one brakes with it in its lane: it's stopping for it (once it had
+-- stopped, 50 m off, it was the F-14 that looked wrong). All in one go if it's going to be over the cart or one of the crew too, not one after the other: 'there was quite a
+-- gap before the cart and crew vanished' (31 Dec, Nellis F20: 5.5 s). 'having it vanish and reappear' (his, 31 Dec). Nothing is laid out any differently for it.
+-- While they're gone what's placed and removed goes on in S.aside (place, removeStatic), so the scene is what it should be when they're back
+local function isThere(o)
+    if o.tow then return not S.driving and Group.getByName(DRIVE_NAME) ~= nil end
+    return StaticObject.getByName(o.name) ~= nil
+end
+local function standsAt(o)                                      -- its middle, and for the truck its ends: { x, z } ..., and how far round them
+    local a = S.anchor
+    local f, r, h = transform(o, S.layout.side, S.layout.angle)
+    if o.tow and S.towPose then f, r, h = S.towPose.f, S.towPose.r, S.towPose.h end
+    local list = {}
+    for _, e in ipairs(o.tow and { 0, 2.7, -2.7 } or { 0 }) do
+        local f1, r1 = f + e * math.cos(math.rad(h or 0)), r + e * math.sin(math.rad(h or 0))
+        list[#list + 1] = { a.x + a.fx * f1 + a.rx * r1, a.z + a.fz * f1 + a.rz * r1 }
+    end
+    return list, o.tow and 1.2 or o.rad or 0.5
+end
+local function onItsWay(o, t)                                   -- (going by the taxi line it follows, is it going to be over this?)
+    local at, rad = standsAt(o)
+    for _, q in ipairs(at) do if Cart.offItsWay(t, q[1], q[2]) < math.max(t.T.b.max.z, -t.T.b.min.z) + rad + num('asideGap') then return true end end
+    return false
+end
+local function inItsWay(o, t)                                   -- o, one of ours; t, an aircraft on its way
+    local at, rad = standsAt(o)
+    if S.aside and S.aside[o.name] then                         -- (gone: not back in front of it either, nor between two of them: 'a pair of jets', 31 Dec)
+        return Cart.comesOver(t, at[1][1], at[1][2], rad + 1.5, 105) or Cart.sweeps(t, at[1][1], at[1][2], rad + 1.5, 5)
+    end
+    for _, q in ipairs(at) do
+        local function soon(secs) return Cart.sweeps(t, q[1], q[2], rad + num('asideGap'), secs) end
+        if soon(num('asideSecs')) and (soon(num('asideSecs') / 2) or onItsWay(o, t)) then return true end
+    end
+    if not o.tow or t.top < 2 then return false end
+    local x, z = at[1][1], at[1][2]
+    -- (2 m wider than its wings: an F-5 stopped for a truck whose middle was 5.7 m off its line, not for one at 7.7, an F-14 at 10.7, not at 12.7)
+    if (t.slower > 0.8 or t.v < 1) and Cart.comesOver(t, x, z, 2, 100) then return true end
+    -- (stood there for 8 s, and it's within 80 m and 45 deg of where it points: whatever DCS makes of it, that's worth a try)
+    if t.still < 8 then return false end
+    local dx, dz = x - t.T.p.x, z - t.T.p.z
+    return dx * dx + dz * dz < 80 * 80 and dx * math.cos(t.h) + dz * math.sin(t.h) > 0.7 * math.sqrt(dx * dx + dz * dz)
+end
+Cart.keepWatch = function()
+    local sc, clear, patience = S, nil, {}
+    if sc.watching then return end
+    sc.watching = true
+    timer.scheduleFunction(function()
+        local a, now = sc.anchor, timer.getTime()
+        if sc ~= S or not a or a.taxiing then sc.watching = nil; return nil end
+        if S.cartAway then Cart.traffic(150) end                    -- (who's on his way, for when it's asked back)
+        if S.driving or S.placing or S.cartAway or not S.layout then return now + 1 end
+        local truck, all, who, near = false, false, nil, false
+        for _, t in ipairs(Cart.traffic(115)) do
+            if t.onWay and t.T.b then
+                near = true
+                local his = false
+                -- (one that still stands there 20 s after they were gone waits for something else)
+                local k = patience[t.T.id]
+                if t.v > 0.5 then k = nil elseif S.aside then k = k or now end
+                patience[t.T.id] = k
+                for _, o in ipairs(k and now - k > 20 and {} or objects()) do
+                    if (S.aside and S.aside[o.name] or isThere(o)) and inItsWay(o, t) then
+                        who = t
+                        if o.tow then truck, his = true, true else all = true end
+                    end
+                end
+                if his and not S.aside then for _, o in ipairs(objects()) do if not o.tow and isThere(o) and onItsWay(o, t) then all = true end end end
+            end
+        end
+        if who then
+            clear = nil
+            if not S.aside or all and not S.asideAll then
+                env.info(string.format('GroundCrewCart: %s taxiing at %.0f,%.0f - %s out of its way', who.T.t, who.f, who.r, all and 'the truck, cart and crew' or 'the truck'))
+                local list = {}
+                for _, o in ipairs(objects()) do if (all or o.tow) and isThere(o) then removeStatic(o.name); list[o.name] = o end end
+                for name, o in pairs(S.aside or {}) do list[name] = o end
+                S.aside, S.asideAll = list, all
+            end
+        elseif S.aside then
+            clear = clear or now
+            if now - clear >= 1 then
+                local list = S.aside
+                S.aside, S.asideAll, clear = nil, nil, nil
+                for _, o in ipairs(objects()) do if list[o.name] then placeChecked(o) end end
+                env.info('GroundCrewCart: it has gone by - they are back')
+            end
+        end
+        return now + (near and 0.5 or 1.5)
+    end, nil, timer.getTime() + 1)
 end
 
 -- Names kept through a swap: fallback figures of the state being placed

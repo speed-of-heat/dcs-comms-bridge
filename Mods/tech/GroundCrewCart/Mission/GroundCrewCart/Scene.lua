@@ -87,21 +87,40 @@ local function update(msg)
             S.arriving, S.awaitConnect, S.supplyHeld, S.supplyReplied = false, false, nil, nil
             removeState('parked')
         end
-        local sc = S
-        local function leave()
+        local sc, waited = S, false
+        S.passing, S.leaveGen = nil, (S.leaveGen or 0) + 1
+        local gen = S.leaveGen
+        local leave
+        -- It looks before it pulls out: that's across the taxiway, and what an F-5 couldn't stop for (31 Dec). Till then they stand by
+        local function inAMoment()
+            waited = true
+            placeState('parked')
+            timer.scheduleFunction(function()
+                if sc ~= S or S.connected or S.leaveGen ~= gen or S.anchor.taxiing then return nil end
+                if S.aside or Cart.givesWay() then return timer.getTime() + 1 end
+                leave()
+                return nil
+            end, nil, timer.getTime() + 1)
+        end
+        leave = function()
             if sc ~= S or S.connected then return end
             local from = S.driving == 'in' and vehiclePose() or nil   -- on its way in: turn it back
+            local gone
             if S.driving == 'off' and S.cartAway then                -- (leaving still: it goes on)
             elseif S.cartAway and not S.driving then                 -- (it hadn't come yet: it was waiting for an aircraft)
-            elseif driveOff(from) then
+            elseif S.aside then inAMoment(); return
+            else gone = driveOff(from) end
+            if gone == 'waits' then inAMoment(); return end
+            if gone then
                 S.cartAway = true
+                if waited then removeState('parked') end
                 removeState('always')
                 -- and any parked crew kept in place of a connected one the roof left out (Nellis
                 -- SHADER_03: one stayed behind when the truck left - 16 Dec)
                 for _, o in ipairs(objects()) do
                     if o.crew and o.state == 'parked' then removeStatic(o.name) end
                 end
-            elseif S.cartAway then                  -- couldn't turn it back: parked in place
+            elseif gone == false and S.cartAway then -- couldn't turn it back: parked in place
                 removeDriving()
                 S.cartAway = false
                 placeState('always')
@@ -421,6 +440,7 @@ trySetup = function(anyway)
         local a = sc.anchor
         if a and (a.rule == 'hangar' or a.rule == 'carrier' or a.noScene) then return end   -- 'no scene' already logged
         env.info('GroundCrewCart: parked scene placed')
+        Cart.keepWatch()
         if a then taxiAsk(a) end   -- the network comes in the meantime
         -- and is built as soon as it's here, on its own: not in the same frame as the planning and the
         -- vehicle's spawn, one long freeze (22 Dec)

@@ -160,9 +160,13 @@ Cart.standLine = function(nf, nr, adj, lineOf)
         end
     end
     if not start then return nil end
+    return Cart.lineOn(nf, nr, adj, lineOf, start, 0, 45)
+end
+-- On along the lines from a node, heading hd, the least turn at each junction, far m or as far as it goes: { { f, r }, ..., len }
+Cart.lineOn = function(nf, nr, adj, lineOf, start, hd, far)
     local function turn(x, y) return math.abs((x - y + math.pi) % (2 * math.pi) - math.pi) end
-    local pts, seen, cur, hd, len, curLine = { { nf[start], nr[start] } }, { [start] = true }, start, 0, 0, nil
-    while len < 45 do
+    local pts, seen, cur, len, curLine = { { nf[start], nr[start] } }, { [start] = true }, start, 0, nil
+    while len < far do
         local cl, stack = { [cur] = true }, { cur }
         while #stack > 0 do
             local u = table.remove(stack)

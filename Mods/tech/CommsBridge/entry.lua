@@ -6,7 +6,7 @@ declare_plugin("CommsBridge", {
     dirName       = current_mod_path,
     displayName   = "CommsBridge",
     shortName     = "CommsBridge",
-    version       = "1.0.1",
+    version       = "1.0.2",
     state         = "installed",
     developerName = "speed-of-heat",
     info          = _("Bridges comms-menu radio messages into mission scripts, for add-ons such as GroundCrewCart.\n\nSettings: Options > Special > CommsBridge.\n\nBy speed-of-heat, speedofheat@outlook.com.\nTHIS MATERIAL IS NOT MADE OR SUPPORTED BY EAGLE DYNAMICS SA."),
